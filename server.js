@@ -25,11 +25,13 @@ app.get('/ping', (req, res) => {
 });
 
 app.get('/go/1', (req, res) => {
+  if (!process.env.URL_GOOGLE) return res.status(500).send('URL_GOOGLE not configured');
   io.emit('switch', { playlist: 'instagram' });
   res.redirect(302, process.env.URL_GOOGLE);
 });
 
 app.get('/go/2', (req, res) => {
+  if (!process.env.URL_INSTAGRAM) return res.status(500).send('URL_INSTAGRAM not configured');
   io.emit('switch', { playlist: 'google' });
   res.redirect(302, process.env.URL_INSTAGRAM);
 });

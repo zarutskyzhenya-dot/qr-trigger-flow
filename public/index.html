@@ -96,6 +96,7 @@
           img.src = path;
           img.alt = '';
           img.draggable = false;
+          img.onerror = function () { this.style.display = 'none'; };
           stage.appendChild(img);
           slideEls.push(img);
         });
@@ -153,8 +154,10 @@
           clearTimeout(idleTimer);
         }
         idleTimer = setTimeout(function () {
+          idleTimer = null;
           showSlide(0);
           startSlideTimer();
+          resetIdleTimer();
         }, IDLE_TIMEOUT_MS);
       }
 
