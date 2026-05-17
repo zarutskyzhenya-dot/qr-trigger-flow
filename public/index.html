@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#000000">
+  <title>QR Trigger Flow</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #000;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .slide {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 1s ease-in-out;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .slide.active {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      /* ── Playlists ── */
+      var PLAYLISTS = {
+        google:    ['slides/promo1.jpg', 'slides/promo2.jpg', 'slides/google_qr.jpg'],
+        instagram: ['slides/promo1.jpg', 'slides/promo2.jpg', 'slides/instagram_qr.jpg']
+      };
+
+      var SLIDE_INTERVAL_MS   = 5000;
+      var IDLE_TIMEOUT_MS     = 60000;
+      var TRANSITION_DELAY_MS = 50;
+
+      /* ── State ── */
+      var currentPlaylist = 'google';
+      var currentIndex    = 0;
+      var slideTimer      = null;
+      var idleTimer       = null;
+
+      /* ── DOM ── */
+      var stage = document.getElementById('stage');
+      var slideEls = [];
+
+      /* ── Build slide elements ── */
+      (function buildSlides() {
+        var allPaths = [];
+        var seen = {};
+
+        Object.keys(PLAYLISTS).forEach(function (key) {
+          PLAYLISTS[key].forEach(function (path) {
+            if (!seen[path]) {
+              seen[path] = true;
+              allPaths.push(path);
+            }
+          });
+        });
+
+        allPaths.forEach(function (path) {
+          var img = document.createElement('img');
+          img.className = 'slide';
+          img.src = path;
+          img.alt = '';
+          img.draggable = false;
+          stage.appendChild(img);
+          slideEls.push(img);
+        });
+      }());
+
+      /* ── Helpers ── */
+      function getSlideEl(path) {
+        for (var i = 0; i < slideEls.length; i++) {
+          if (slideEls[i].src.endsWith(path) || slideEls[i].getAttribute('src') === path) {
+            return slideEls[i];
+          }
+        }
+        return null;
+      }
+
+      function showSlide(index) {
+        var list = PLAYLISTS[currentPlaylist];
+        if (!list) return;
+
+        var clampedIndex = ((index % list.length) + list.length) % list.length;
+        currentIndex = clampedIndex;
+
+        slideEls.forEach(function (el) {
+          el.classList.remove('active');
+        });
+
+        var target = getSlideEl(list[currentIndex]);
+        if (target) {
+          setTimeout(function () {
+            target.classList.add('active');
+          }, TRANSITION_DELAY_MS);
+        }
+      }
+
+      function nextSlide() {
+        showSlide(currentIndex + 1);
+      }
+
+      /* ── Auto-advance timer ── */
+      function startSlideTimer() {
+        stopSlideTimer();
+        slideTimer = setInterval(nextSlide, SLIDE_INTERVAL_MS);
+      }
+
+      function stopSlideTimer() {
+        if (slideTimer !== null) {
+          clearInterval(slideTimer);
+          slideTimer = null;
+        }
+      }
+
+      /* ── Idle timer ── */
+      function resetIdleTimer() {
+        if (idleTimer !== null) {
+          clearTimeout(idleTimer);
+        }
+        idleTimer = setTimeout(function () {
+          showSlide(0);
+          startSlideTimer();
+        }, IDLE_TIMEOUT_MS);
+      }
+
+      /* ── Playlist switching ── */
+      function startPlaylist(name) {
+        if (!PLAYLISTS[name]) {
+          console.warn('Unknown playlist:', name);
+          return;
+        }
+        currentPlaylist = name;
+        currentIndex    = 0;
+        stopSlideTimer();
+        showSlide(0);
+        startSlideTimer();
+        resetIdleTimer();
+      }
+
+      /* ── Boot ── */
+      startPlaylist('google');
+
+      /* ── Socket.io ── */
+      var socket = io({
+        reconnectionDelay:    2000,
+        reconnectionAttempts: Infinity
+      });
+
+      socket.on('switch', function (data) {
+        if (data && data.playlist) {
+          startPlaylist(data.playlist);
+        }
+      });
+
+      socket.on('connect', function () {
+        console.info('Socket connected:', socket.id);
+      });
+
+      socket.on('disconnect', function (reason) {
+        console.warn('Socket disconnected:', reason);
+      });
+
+    }());
+  </script>
+</body>
+</html>

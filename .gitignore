@@ -1,0 +1,6 @@
+node_modules/
+.env
+task_*.txt
+fix_*.py
+test_*.py
+test_*.html
